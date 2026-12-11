@@ -11,7 +11,7 @@
    3. Phone-only fallback for the rest alert when server notifications are off.
 
    Bump CACHE when you want every phone to drop its old saved copy. */
-const CACHE='unit-v3';
+const CACHE='unit-v5';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icons/icon-192.png','./icons/apple-touch-icon.png'];
 const LIBS=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 const ICON='icons/icon-192.png', BADGE='icons/badge-96.png';
@@ -91,7 +91,7 @@ async function handlePush(d){
     tag:d.tag||kind||'unit',
     icon:ICON,badge:BADGE,
     data:{url:d.url||'./'},
-    renotify:kind==='rest-done'||kind==='rest-warn'||kind==='test',
+    renotify:kind==='rest-done'||kind==='rest-warn'||kind==='test'||kind==='chat',   // a new message in the same chat still buzzes
     requireInteraction:kind==='rest-done',   // Android keeps "go" on screen until it's seen
     vibrate:kind==='rest-done'?[300,100,300,100,600]:kind==='rest-warn'?[160,80,160]:[120]
   };
