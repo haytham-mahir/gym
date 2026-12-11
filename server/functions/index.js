@@ -38,7 +38,7 @@ const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 
 async function prefsOf(uid) {
   const v = (await db().ref(`users/${uid}/push/prefs`).get()).val() || {};
-  return {rest: v.rest !== false, hub: v.hub !== false};
+  return {rest: v.rest !== false, hub: v.hub !== false, chat: v.chat !== false};
 }
 
 /* One message to every phone this person has switched notifications on for.
@@ -143,6 +143,7 @@ function hubText(n) {
   switch (n.t) {
     case 'req': return {title: who, body: 'sent you a friend request'};
     case 'acc': return {title: who, body: 'accepted your friend request'};
+    case 'inv': return {title: who, body: `invited you to train together · code ${clip(n.code, 8)}`};
     case 'tag': return {title: who, body: n.k === 'comment' ? `mentioned you: ${txt}` : (txt ? `tagged you: ${txt}` : 'tagged you')};
     case 'post': return {title: who, body: txt || 'shared a post'};
     case 'like': return {title: who, body: 'liked your post'};
@@ -170,6 +171,39 @@ exports.hubPush = onValueCreated({...DB, ref: '/notif/{uid}/{nid}'}, async (even
   }
   const {title, body} = hubText(n);
   await sendTo(uid, {kind: 'hub', tag: `hub-${event.params.nid}`, title, body, url: './#hub'}, {ttl: 86400});
+});
+
+/* ── Messages ───────────────────────────────────────────────
+   chats/{cid}/msgs/{mid} = {u, t, ts}; cid is the two uids, sorted, joined by _.
+   The phone of the person it was sent to gets "Name: message". Several
+   messages in a row from one chat replace each other on the lock screen,
+   and a phone is buzzed at most once every 8 seconds per chat. */
+exports.chatPush = onValueCreated({...DB, ref: '/chats/{cid}/msgs/{mid}'}, async (event) => {
+  const {cid} = event.params;
+  const m = event.data.val() || {};
+  const parts = String(cid).split('_');
+  if (parts.length !== 2 || !m.u || !parts.includes(m.u)) return;
+  const to = parts[0] === m.u ? parts[1] : parts[0];
+  if (!to || to === m.u) return;
+  if (!(await prefsOf(to)).chat) return;
+  if ((await db().ref(`users/${to}/blocked/${m.u}`).get()).exists()) return;
+  // they are looking at this chat right now: no buzz
+  const seen = Number((await db().ref(`chats/${cid}/read/${to}`).get()).val() || 0);
+  if (seen && Date.now() - seen < 15 * 1000) return;
+  const res = await db().ref(`users/${to}/push/rlc/${cid}`).transaction((v) => {
+    const now = Date.now();
+    if (v && now - v < 8 * 1000) return; // too soon: leave it
+    return now;
+  });
+  if (!res.committed) return;
+  const name = clip((await db().ref(`inbox/${to}/${cid}/n`).get()).val(), 40) || 'New message';
+  await sendTo(to, {
+    kind: 'chat',
+    tag: `chat-${cid}`,
+    title: name,
+    body: clip(String(m.t || '').replace(/\s+/g, ' '), 120) || 'Sent you a message',
+    url: `./#chat-${m.u}`,
+  }, {ttl: 86400});
 });
 
 /* ── test button ──────────────────────────────────────────── */
